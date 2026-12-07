@@ -11,16 +11,18 @@ import re
 from . import state
 
 # ── Palette ─────────────────────────────────────────────────────────────────
-# Semantic names resolve to a tight red / white / gray scheme: success reads as
-# bright white, accents / info read as red, locked / danger stays pure red.
-WHITE   = "\033[38;2;255;255;255m"   # pure white (97m reads grey on some terms)
-GREEN   = "\033[38;2;255;255;255m"   # "success" → bright white
-YELLOW  = "\033[38;2;255;150;120m"   # warn → warm coral (stays in the red family)
-RED     = "\033[38;2;255;58;68m"     # vivid hot red
-CYAN    = "\033[38;2;255;104;118m"   # accent / valid → bright red-pink
-BLUE    = "\033[38;2;255;104;118m"
-MAGENTA = "\033[38;2;255;255;255m"
-GRAY    = "\033[38;2;176;176;184m"   # lighter secondary text (was dim)
+# A refined two-tone red scheme (no neon, no white emblem): a deep oxblood
+# "ink" and a soft rose-red "glow" carry everything, with a warm off-white kept
+# only for credential text so hits stay readable. Semantic names are unchanged
+# so the rest of the package keeps using the bare constants.
+WHITE   = "\033[38;2;240;234;234m"   # warm off-white — credential text / emphasis
+GREEN   = "\033[38;2;240;234;234m"   # "success" → same warm off-white
+YELLOW  = "\033[38;2;210;150;110m"   # warn → muted amber (reads apart from the reds)
+RED     = "\033[38;2;190;45;52m"     # refined red (was neon 255,58,68)
+CYAN    = "\033[38;2;222;110;112m"   # accent / valid → soft rose-red (GLOW)
+BLUE    = "\033[38;2;222;110;112m"
+MAGENTA = "\033[38;2;240;234;234m"
+GRAY    = "\033[38;2;168;120;122m"   # secondary text → muted mauve (in-family)
 BOLD    = "\033[1m"
 DIM     = "\033[2m"
 RESET   = "\033[0m"
@@ -39,11 +41,11 @@ SPIN   = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 ANSI = re.compile(r"\033\[[0-9;]*m")   # SGR colour codes only (not cursor moves)
 
-# ── Truecolor gradient endpoints (red → white) ──────────────────────────────
-GRAD_A    = (255, 56, 64)     # vivid hot red
-GRAD_B    = (255, 255, 255)   # pure white
-GRAD_DARK = (70, 14, 18)      # dark-red tail for fading rules
-TRACK     = "\033[38;2;58;18;22m"   # dim-red bar track
+# ── Truecolor gradient endpoints (deep ink → rose glow, two-tone red) ────────
+GRAD_A    = (138, 21, 28)     # #8A151C deep oxblood  (ink)
+GRAD_B    = (222, 110, 112)   # #DE6E70 soft rose-red (glow)
+GRAD_DARK = (54, 20, 22)      # near-black red tail for fading rules
+TRACK     = "\033[38;2;54;20;22m"   # dim-red bar track
 
 # ── Colour enable / disable ─────────────────────────────────────────────────
 USE_COLOR = True

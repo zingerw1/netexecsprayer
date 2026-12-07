@@ -15,7 +15,7 @@ from . import state
 from . import theme
 from .theme import (BOLD, CYAN, GRAY, GREEN, RED, RESET, WHITE, YELLOW,
                     G_ERR, G_HIT, G_INFO, G_LOCK, G_OK, G_SKIP, SPIN, TRACK,
-                    GRAD_A, GRAD_B, gradient_text, mix, paint, rgb, rule, truecolor)
+                    GRAD_A, GRAD_B, GRAD_DARK, gradient_text, mix, paint, rgb, rule, truecolor)
 from .parsing import short_detail
 
 
@@ -253,62 +253,89 @@ def cprint(msg, color="", bold=False):
         redraw_unsafe()
 
 
-_BANNER_W = 54
+# ── Banner ────────────────────────────────────────────────────────────────────
+# A compact "nxcspray" wordmark: a hand-built half-block font, its faces shaded
+# on a diagonal (rose glow at the top-left falling to deep ink), with a soft
+# drop shadow offset down-right in the deepest red. Two-tone, no white — same
+# footprint as a 3-line banner (3 glyph rows + 1 shadow row + subtitle).
+_FONT = {
+    'n': ["█▀█", "█ █", "█ █"], 'x': ["▀▄▀", " █ ", "▀▄▀"],
+    'c': ["█▀▀", "█  ", "▀▀▀"], 's': ["█▀▀", "▀▀█", "▀▀▀"],
+    'p': ["█▀█", "█▀▀", "▀  "], 'r': ["█▀█", "█▀▄", "▀ ▀"],
+    'a': ["█▀█", "█▀█", "▀ ▀"], 'y': ["█ █", "▀█▀", " █ "],
+}
+_WORD = "nxcspray"
+_SHADE = "█▓▒░"   # dark→light ramp used to texture the letter faces
+_BANNER_W = 44    # width below which we fall back to the one-line logo
 
 
-def _grad_word(text, shimmer=None):
-    """Red→white gradient across `text`; a bright band glows at column `shimmer`."""
+def _grid(word, gap=2):
+    rows = ["", "", ""]
+    for ch in word:
+        for i in range(3):
+            rows[i] += _FONT[ch][i] + " " * gap
+    w = max(len(r) for r in rows)
+    return [r.ljust(w) for r in rows], w
+
+
+def _wordmark(shimmer=None):
+    """The shaded, drop-shadowed wordmark as a list of 4 coloured lines."""
+    g, w = _grid(_WORD)
+    h = 3
     if not truecolor():
-        return BOLD + text + RESET
-    n = max(len(text) - 1, 1)
-    out = []
-    for i, ch in enumerate(text):
-        base = mix(GRAD_A, GRAD_B, i / n)
-        if shimmer is not None:
-            glow = math.exp(-(((i - shimmer) / 2.2) ** 2))
-            base = mix(base, (255, 255, 255), glow * 0.9)
-        out.append(rgb(*base) + ch)
-    return BOLD + "".join(out) + RESET
+        return [BOLD + r.rstrip() + RESET for r in g]
+    lines = []
+    for y in range(h + 1):            # one extra row for the shadow overflow
+        out = ""
+        for x in range(w + 1):
+            face = g[y][x] if y < h and x < w else " "
+            sy, sx = y - 1, x - 1     # shadow = the face cell up-left of here
+            shadow = 0 <= sy < h and 0 <= sx < w and g[sy][sx] != " "
+            if face != " ":
+                t = ((x / w) + (y / h)) / 2
+                base = mix(GRAD_B, GRAD_A, t)      # glow (top-left) → ink
+                if shimmer is not None:
+                    glow = math.exp(-(((x - shimmer) / 3.0) ** 2))
+                    base = mix(base, (255, 240, 238), glow * 0.85)
+                out += BOLD + rgb(*base) + face
+            elif shadow:
+                out += rgb(*GRAD_DARK) + "░"
+            else:
+                out += " "
+        lines.append(out + RESET)
+    return lines
 
 
-def _banner_lines(version="", shimmer=None):
-    """The thin framed banner as a list of 3 lines."""
-    b = rgb(120, 30, 36) if truecolor() else GRAY
-    word = _grad_word("netexecspray", shimmer)
-    # top line = "╭─ "(3) word(12) " "(1) dashes(k) "─╮"(2)
-    k = max(_BANNER_W - 18, 2)
-    top = f"{b}╭─{RESET} {word} {b}{'─' * k}─╮{RESET}"
-    sub = f"{GRAY}multi-protocol credential spray{RESET}"
-    mid = f"{b}│{RESET} {pad(sub, _BANNER_W - 4)} {b}│{RESET}"
-    bot = f"{b}╰{'─' * (_BANNER_W - 2)}╯{RESET}"
-    return [top, mid, bot]
+def _banner_lines(shimmer=None):
+    sub = f"  {GRAY}multi-protocol credential spray{RESET}"
+    return _wordmark(shimmer) + [sub]
 
 
 def logo(version=""):
-    """Compact one-liner for narrow terminals / pipes / --no-color-less width."""
+    """Compact one-liner for narrow terminals / pipes / no colour."""
     if not state.is_tty or term_width() < _BANNER_W:
-        return f"  {gradient_text('netexecspray')}"
-    return "\n".join(_banner_lines(version))
+        return f"  {gradient_text(_WORD)}  {GRAY}· multi-protocol credential spray{RESET}"
+    return "\n".join(_banner_lines())
 
 
 def banner(version=""):
-    """Print the startup banner — a one-shot shimmer reveal on a TTY, else static."""
+    """Print the startup banner — a one-shot shimmer sweep on a TTY, else static."""
     if not state.is_tty or term_width() < _BANNER_W or not truecolor():
         cprint(logo(version))
         return
-    frames = 26
+    rows = len(_banner_lines())
     with state.print_lock:
-        lines = _banner_lines(version, shimmer=-4.0)
-        sys.stdout.write("\n".join(lines) + "\n")
+        sys.stdout.write("\n".join(_banner_lines(shimmer=-6.0)) + "\n")
+        frames = 26
         for i in range(1, frames):
             time.sleep(0.016)
-            p = -4.0 + 20.0 * (i / (frames - 1))
-            sys.stdout.write("\033[3A")
-            for ln in _banner_lines(version, shimmer=p):
+            p = -6.0 + 34.0 * (i / (frames - 1))
+            sys.stdout.write(f"\033[{rows}A")
+            for ln in _banner_lines(shimmer=p):
                 sys.stdout.write("\r\033[K" + paint(ln) + "\n")
             sys.stdout.flush()
-        sys.stdout.write("\033[3A")
-        for ln in _banner_lines(version):
+        sys.stdout.write(f"\033[{rows}A")
+        for ln in _banner_lines():
             sys.stdout.write("\r\033[K" + paint(ln) + "\n")
         sys.stdout.flush()
 
