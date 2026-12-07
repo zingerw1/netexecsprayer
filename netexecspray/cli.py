@@ -23,7 +23,7 @@ from .protocols import (ALL_PROTOCOLS, BUNDLES, KERBEROS_PROTOCOLS, LOCAL_AUTH_P
 from .results import (build_json, log_header, log_summary, write_csv, write_loot, write_report)
 from .runners import KCACHE_USER, kcache_principal, read_lockout_policy
 from .theme import (BOLD, CYAN, GRAY, G_INFO, G_RND, G_SECT, G_SKIP, G_WARN,
-                    RESET, YELLOW, gradient_text, rule)
+                    RESET, WHITE, YELLOW, gradient_text, rule)
 from .worker import preflight_checks, spray_bulk, spray_one
 
 
@@ -524,15 +524,18 @@ def main(argv=None):
             ps, ph = secrets[0]
         pol = read_lockout_policy(targets[0], pu, ps, ph, args.timeout,
                                   args.kerberos, args.domain, args.kdc_host, args.use_kcache)
-        if pol and pol["threshold"]:
-            if not args.max_attempts:
-                args.max_attempts = max(pol["threshold"] - 1, 1)
-            ui.cprint(f"  {CYAN}{G_INFO} lockout policy: threshold {pol['threshold']}, "
-                      f"reset {pol['window']} → cap {args.max_attempts}/account{RESET}")
-        elif pol:
-            ui.cprint(f"  {CYAN}{G_INFO} lockout policy: no threshold (lockout disabled){RESET}")
+        if pol:
+            _print_policy(pol)
+            if pol["threshold"]:
+                if not args.max_attempts:
+                    args.max_attempts = max(pol["threshold"] - 1, 1)
+                ui.cprint(f"  {CYAN}{G_INFO} lockout threshold {pol['threshold']}, reset "
+                          f"{pol['window']} → capping {args.max_attempts} attempt(s)/account{RESET}")
+            else:
+                ui.cprint(f"  {CYAN}{G_INFO} no lockout threshold → safe to spray without a cap{RESET}")
         else:
-            ui.cprint(f"  {YELLOW}{G_WARN} could not read lockout policy — no auto-cap{RESET}")
+            ui.cprint(f"  {YELLOW}{G_WARN} could not read lockout policy — spray with care "
+                      f"(set --max-attempts yourself){RESET}")
 
     log_header(logfile, started, protocols, targets, users, secret_kind, total, cmd)
     _print_banner(args, total, targets, users, secret_kind, tgt_str, protocols, logfile)
@@ -543,6 +546,27 @@ def main(argv=None):
 
 
 # ── Banner ───────────────────────────────────────────────────────────────────
+def _print_policy(pol):
+    """Show the domain password policy read by --pass-pol before spraying."""
+    head = f"domain password policy" + (f"  ({pol['domain']})" if pol.get("domain") else "")
+    ui.cprint(f"  {CYAN}{G_SECT}{RESET} {BOLD}{head}{RESET}")
+
+    def val(v):
+        return v if v not in (None, "") else "—"
+
+    complexity = "—" if pol.get("complex") is None else ("on" if pol["complex"] else "off")
+    thr = "None" if pol["threshold"] is None else str(pol["threshold"])
+    rows = [
+        ("min length", val(pol.get("min_length")),   "complexity",   complexity),
+        ("history",    val(pol.get("history")),       "min age",      val(pol.get("min_age"))),
+        ("max age",    val(pol.get("max_age")),       "forced logoff", val(pol.get("forced_logoff"))),
+        ("lockout",    thr,                           "reset / dur",  f"{val(pol.get('window'))} / {val(pol.get('lock_duration'))}"),
+    ]
+    for la, va, lb, vb in rows:
+        ui.cprint(f"      {GRAY}{la:<11}{RESET}{WHITE}{va:<28}{RESET}"
+                  f"{GRAY}{lb:<15}{RESET}{WHITE}{vb}{RESET}")
+
+
 def _print_banner(args, total, targets, users, secret_kind, tgt_str, protocols, logfile):
     dot = f" {GRAY}·{RESET} "
     nt, nu = len(targets), len(users)

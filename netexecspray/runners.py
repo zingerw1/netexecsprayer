@@ -209,8 +209,13 @@ def validate_access(proto, target, user, secret, is_hash, timeout,
 
 def read_lockout_policy(target, user, secret, is_hash, timeout,
                         kerberos=False, domain=None, kdc_host=None, use_kcache=False):
-    """Run ``nxc smb --pass-pol`` and parse the lockout threshold / reset window.
-    Returns {threshold:int|None, window:str} or None if it couldn't be read."""
+    """Run ``nxc smb --pass-pol`` and parse the full domain password policy.
+
+    Returns a dict with the lockout fields that decide safe pacing
+    (``threshold`` int|None, ``window`` str) plus the rest of the policy for
+    display (``min_length``, ``history``, ``max_age``, ``min_age``,
+    ``complex`` bool, ``lock_duration``, ``forced_logoff``, ``domain``), or
+    ``None`` if the policy couldn't be read."""
     user_args = [] if use_kcache else ["-u", user]
     creds = [] if use_kcache else (["-H", secret] if is_hash else ["-p", secret])
     creds += _kerberos_args(kerberos, domain, kdc_host, use_kcache)
@@ -222,11 +227,28 @@ def read_lockout_policy(target, user, secret, is_hash, timeout,
         return None
     out = r.stdout + r.stderr
     mt = re.search(r"Account Lockout Threshold:\s*(\d+|None)", out)
-    mw = re.search(r"Reset Account Lockout Counter:\s*(.+)", out)
     if not mt:
         return None
+
+    def grab(label):
+        m = re.search(rf"{label}:\s*(.+)", out)
+        return m.group(1).strip() if m else None
+
     thr = None if mt.group(1) == "None" else int(mt.group(1))
-    return {"threshold": thr, "window": (mw.group(1).strip() if mw else "unknown")}
+    md = re.search(r"Dumping password info for domain:\s*(\S+)", out)
+    cx = re.search(r"Domain Password Complex:\s*(\d+)", out)
+    return {
+        "threshold":     thr,
+        "window":        grab("Reset Account Lockout Counter") or "unknown",
+        "lock_duration": grab("Locked Account Duration"),
+        "min_length":    grab("Minimum password length"),
+        "history":       grab("Password history length"),
+        "max_age":       grab("Maximum password age"),
+        "min_age":       grab("Minimum password age"),
+        "complex":       (cx.group(1) == "1") if cx else None,
+        "forced_logoff": grab("Forced Log off Time"),
+        "domain":        md.group(1) if md else None,
+    }
 
 
 # ── Native sprayers ──────────────────────────────────────────────────────────
