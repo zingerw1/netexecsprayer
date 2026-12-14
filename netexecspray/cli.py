@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import json
+import re
 import signal
 import sys
 import threading
@@ -505,6 +506,9 @@ def main(argv=None):
     started = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cmd     = " ".join([Path(sys.argv[0]).name] + sys.argv[1:])
 
+    ui.set_title("netexecspray · starting")
+    ui.banner(__version__)
+
     # resume: pre-seed already-tried attempts and locked users
     if args.resume:
         seen, locked = load_prior_attempts(args.resume)
@@ -525,17 +529,18 @@ def main(argv=None):
         pol = read_lockout_policy(targets[0], pu, ps, ph, args.timeout,
                                   args.kerberos, args.domain, args.kdc_host, args.use_kcache)
         if pol:
-            _print_policy(pol)
-            if pol["threshold"]:
-                if not args.max_attempts:
-                    args.max_attempts = max(pol["threshold"] - 1, 1)
-                ui.cprint(f"  {CYAN}{G_INFO} lockout threshold {pol['threshold']}, reset "
-                          f"{pol['window']} → capping {args.max_attempts} attempt(s)/account{RESET}")
+            if pol["threshold"] and not args.max_attempts:
+                args.max_attempts = max(pol["threshold"] - 1, 1)
+            if args.pass_pol:               # explicit --pass-pol: the whole table, then just the cap
+                _print_policy(pol)
+                ui.cprint(f"  {CYAN}{_cap_text(pol, args.max_attempts)}{RESET}")
             else:
-                ui.cprint(f"  {CYAN}{G_INFO} no lockout threshold → safe to spray without a cap{RESET}")
+                ui.cprint(_policy_line(pol, args.max_attempts))
         else:
             ui.cprint(f"  {YELLOW}{G_WARN} could not read lockout policy — spray with care "
                       f"(set --max-attempts yourself){RESET}")
+
+    state.multi = len(targets) > 1 or len(protocols) > 1
 
     log_header(logfile, started, protocols, targets, users, secret_kind, total, cmd)
     _print_banner(args, total, targets, users, secret_kind, tgt_str, protocols, logfile)
@@ -546,6 +551,31 @@ def main(argv=None):
 
 
 # ── Banner ───────────────────────────────────────────────────────────────────
+def _short_dur(s):
+    return re.sub(r"\bminutes?\b", "min", str(s))
+
+
+def _cap_text(pol, max_attempts):
+    if not pol["threshold"]:
+        return "→ no cap needed"
+    return f"→ max {max_attempts} {'try' if max_attempts == 1 else 'tries'} per account"
+
+
+def _policy_line(pol, max_attempts):
+    """The policy on one row: enough to know the lockout rule and what the spray will do about it."""
+    def val(v):
+        return v if v not in (None, "") else "—"
+
+    complexity = "—" if pol.get("complex") is None else ("on" if pol["complex"] else "off")
+    sep = f"  {GRAY}·{RESET}  "
+    parts = [f"{WHITE}min {val(pol.get('min_length'))}{RESET}", f"{WHITE}complexity {complexity}{RESET}"]
+    if pol["threshold"]:
+        parts.append(f"{WHITE}lockout {pol['threshold']} / {_short_dur(val(pol.get('window')))}{RESET}")
+    else:
+        parts.append(f"{WHITE}no lockout{RESET}")
+    return f"  {GRAY}{'policy':<6}{RESET}   {sep.join(parts)} {CYAN}{_cap_text(pol, max_attempts)}{RESET}"
+
+
 def _print_policy(pol):
     """Show the domain password policy read by --pass-pol before spraying."""
     head = f"domain password policy" + (f"  ({pol['domain']})" if pol.get("domain") else "")
@@ -568,33 +598,23 @@ def _print_policy(pol):
 
 
 def _print_banner(args, total, targets, users, secret_kind, tgt_str, protocols, logfile):
-    dot = f" {GRAY}·{RESET} "
-    nt, nu = len(targets), len(users)
-    proto_desc = f"{len(protocols)} protocols" if len(protocols) > 6 else " ".join(protocols)
-
-    stats = dot.join([
-        f"{BOLD}{total}{RESET} {GRAY}job{'' if total == 1 else 's'}{RESET}",
-        f"{BOLD}{nt}{RESET} {GRAY}target{'' if nt == 1 else 's'}{RESET}",
-        f"{BOLD}{nu}{RESET} {GRAY}user{'' if nu == 1 else 's'}{RESET}",
-        f"{GRAY}{secret_kind}{RESET}",
-        f"{BOLD}{args.threads}{RESET}{GRAY}t{RESET}",
-    ])
-    flags = []
-    if args.bulk:         flags.append("bulk")
-    if args.validate:     flags.append("validate")
-    if args.max_attempts: flags.append(f"max{args.max_attempts}")
-    if args.rate:         flags.append(f"{args.rate:g}/s")
-    if args.proxychains:  flags.append("proxy")
+    """The 'plan' line: who is being sprayed with what, where, and how."""
+    nu = len(users)
+    if args.combo:
+        lead = secret_kind
+    else:
+        lead = f"{nu} user{'' if nu == 1 else 's'} × {secret_kind}"
+    protos = ", ".join(protocols) if len(protocols) <= 3 else f"{len(protocols)} protocols"
+    bits = [protos, f"{args.threads} threads"]
+    if args.bulk:         bits.append("bulk")
+    if args.validate:     bits.append("validate")
+    if args.max_attempts and not (args.pass_pol or args.safe):
+        bits.append(f"max {args.max_attempts}")
+    if args.rate:         bits.append(f"{args.rate:g}/s")
+    if args.proxychains:  bits.append("proxy")
     if args.kerberos:
-        flags.append("kerberos(kcache)" if args.use_kcache else f"kerberos@{args.domain}")
-    if flags:
-        stats += dot + GRAY + " ".join(flags) + RESET
-
-    ui.set_title("netexecspray · starting")
-    ui.banner(__version__)
-    ui.cprint("")
-    ui.cprint(f"  {stats}")
-    ui.cprint(f"  {GRAY}{tgt_str}  ·  {proto_desc}{RESET}")
+        bits.append("kerberos(kcache)" if args.use_kcache else f"kerberos@{args.domain}")
+    ui.cprint(f"  {GRAY}{'plan':<6}{RESET}   {WHITE}{lead} → {tgt_str}{RESET} {GRAY}({', '.join(bits)}){RESET}")
     ui.cprint("")
 
 

@@ -254,90 +254,25 @@ def cprint(msg, color="", bold=False):
 
 
 # ── Banner ────────────────────────────────────────────────────────────────────
-# A compact "nxcspray" wordmark: a hand-built half-block font, its faces shaded
-# on a diagonal (rose glow at the top-left falling to deep ink), with a soft
-# drop shadow offset down-right in the deepest red. Two-tone, no white — same
-# footprint as a 3-line banner (3 glyph rows + 1 shadow row + subtitle).
-_FONT = {
-    'n': ["█▀█", "█ █", "█ █"], 'x': ["▀▄▀", " █ ", "▀▄▀"],
-    'c': ["█▀▀", "█  ", "▀▀▀"], 's': ["█▀▀", "▀▀█", "▀▀▀"],
-    'p': ["█▀█", "█▀▀", "▀  "], 'r': ["█▀█", "█▀▄", "▀ ▀"],
-    'a': ["█▀█", "█▀█", "▀ ▀"], 'y': ["█ █", "▀█▀", " █ "],
-}
-_WORD = "nxcspray"
-_SHADE = "█▓▒░"   # dark→light ramp used to texture the letter faces
-_BANNER_W = 44    # width below which we fall back to the one-line logo
-
-
-def _grid(word, gap=2):
-    rows = ["", "", ""]
-    for ch in word:
-        for i in range(3):
-            rows[i] += _FONT[ch][i] + " " * gap
-    w = max(len(r) for r in rows)
-    return [r.ljust(w) for r in rows], w
-
-
-def _wordmark(shimmer=None):
-    """The shaded, drop-shadowed wordmark as a list of 4 coloured lines."""
-    g, w = _grid(_WORD)
-    h = 3
-    if not truecolor():
-        return [BOLD + r.rstrip() + RESET for r in g]
-    lines = []
-    for y in range(h + 1):            # one extra row for the shadow overflow
-        out = ""
-        for x in range(w + 1):
-            face = g[y][x] if y < h and x < w else " "
-            sy, sx = y - 1, x - 1     # shadow = the face cell up-left of here
-            shadow = 0 <= sy < h and 0 <= sx < w and g[sy][sx] != " "
-            if face != " ":
-                t = ((x / w) + (y / h)) / 2
-                base = mix(GRAD_B, GRAD_A, t)      # glow (top-left) → ink
-                if shimmer is not None:
-                    glow = math.exp(-(((x - shimmer) / 3.0) ** 2))
-                    base = mix(base, (255, 240, 238), glow * 0.85)
-                out += BOLD + rgb(*base) + face
-            elif shadow:
-                out += rgb(*GRAD_DARK) + "░"
-            else:
-                out += " "
-        lines.append(out + RESET)
-    return lines
-
-
-def _banner_lines(shimmer=None):
-    sub = f"  {GRAY}multi-protocol credential spray{RESET}"
-    return _wordmark(shimmer) + [sub]
+# One word, in the project logo's two colours: NETEXEC in warm off-white, SPRAY
+# fading from rose to deep ink. A single row, so it never competes with the
+# output underneath it.
+_HEAD, _TAIL = "NETEXEC", "SPRAY"
 
 
 def logo(version=""):
-    """Compact one-liner for narrow terminals / pipes / no colour."""
-    if not state.is_tty or term_width() < _BANNER_W:
-        return f"  {gradient_text(_WORD)}  {GRAY}· multi-protocol credential spray{RESET}"
-    return "\n".join(_banner_lines())
+    """The one-line banner (colour is stripped by paint() under --no-color)."""
+    if truecolor():
+        last = max(len(_TAIL) - 1, 1)
+        fade = "".join(rgb(*mix(GRAD_B, GRAD_A, (i / last) ** 1.1 * 0.95)) + ch
+                       for i, ch in enumerate(_TAIL))
+        return f"  {BOLD}{WHITE}{_HEAD}{fade}{RESET}"
+    return f"  {BOLD}{WHITE}{_HEAD}{CYAN}{_TAIL}{RESET}"
 
 
 def banner(version=""):
-    """Print the startup banner — a one-shot shimmer sweep on a TTY, else static."""
-    if not state.is_tty or term_width() < _BANNER_W or not truecolor():
-        cprint(logo(version))
-        return
-    rows = len(_banner_lines())
-    with state.print_lock:
-        sys.stdout.write("\n".join(_banner_lines(shimmer=-6.0)) + "\n")
-        frames = 26
-        for i in range(1, frames):
-            time.sleep(0.016)
-            p = -6.0 + 34.0 * (i / (frames - 1))
-            sys.stdout.write(f"\033[{rows}A")
-            for ln in _banner_lines(shimmer=p):
-                sys.stdout.write("\r\033[K" + paint(ln) + "\n")
-            sys.stdout.flush()
-        sys.stdout.write(f"\033[{rows}A")
-        for ln in _banner_lines():
-            sys.stdout.write("\r\033[K" + paint(ln) + "\n")
-        sys.stdout.flush()
+    """Print the startup banner."""
+    cprint(logo(version))
 
 
 def cprint_hit(rec, access):

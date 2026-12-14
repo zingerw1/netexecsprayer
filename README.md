@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/img/banner.png" width="620" alt="nxcspray: multi-protocol credential spray">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/img/logo-light.png">
+    <img src="docs/img/logo-dark.png" width="560" alt="netexecspray">
+  </picture>
 </p>
 
 <p align="center">
@@ -25,13 +29,13 @@ Needs Python 3.8+ and `nxc` on `PATH`.
 ## Usage
 
 ```bash
-netexecspray smb 10.10.10.0/24 -u users.txt -p 'Autumn2026!'
+netexecspray smb dc01.corp.local -u users.txt -p 'Autumn2026!' --safe
 ```
 
-<img src="docs/img/spray.png" width="760" alt="spraying a /24 over SMB">
+<img src="docs/img/spray.png" width="760" alt="spraying a domain controller over SMB, lockout-safe">
 
 ```bash
-netexecspray ad dc01.corp.local -u users.txt -H :31d6cfe0d16ae931b73c59d7e0c089c0 --safe
+netexecspray ad dc01.corp.local -u users.txt -H f1a3c0b7d2e94586a7b1c3d4e5f60718 --safe
 ```
 
 <img src="docs/img/bundle.png" width="760" alt="AD bundle spray with an NTLM hash, lockout-safe">

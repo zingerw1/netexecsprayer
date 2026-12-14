@@ -288,7 +288,8 @@ def spray_one(proto, target, user, secret, is_hash, logfile, args):
                 state.locked_users.add(user)
             record_result(logfile, "locked", proto, target, user, secret_display,
                           "account locked out — skipping user", output)
-            ui.cprint(f"  {RED}{G_LOCK} {label}  locked out — account skipped{RESET}", bold=True)
+            where = f"  {GRAY}{proto} {target}{RESET}" if state.multi else ""
+            ui.cprint(f"  {RED}{G_LOCK} {user}{RESET}  {GRAY}locked out, skipped{RESET}{where}")
             return
 
         if status == "must_change":
