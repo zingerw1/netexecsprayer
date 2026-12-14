@@ -42,7 +42,7 @@ netexecspray ad dc01.corp.local -u users.txt -H f1a3c0b7d2e94586a7b1c3d4e5f60718
 
 Bundles: `ad` `mail` `db` `remote` `all`. Credentials: `-u/-p`, `-H` hash, `-c` pairs, `-S` pool. Pacing: `--safe`, `--max-attempts`, `--lockout-delay`, `--rate`, `--jitter`, `--resume`. Output (off by default): `--output`, `--out-dir`, `--report`, `--json`. Full catalogue: `netexecspray --list-protocols`.
 
-`--safe` caps attempts *per account*, counted across every protocol and host in the run — one password sprayed over the 6-protocol `ad` bundle costs 6 attempts, not 1. It fits whole passwords into that budget (skipping the rest, never a partial password) and refuses to start if even one password would exceed it, so it won't walk an account into a lockout mid-run.
+`--safe` caps attempts *per account*, counted across every protocol and host in the run - one password sprayed over the 6-protocol `ad` bundle costs 6 attempts, not 1. It fits whole passwords into that budget (skipping the rest, never a partial password) and refuses to start if even one password would exceed it, so it won't walk an account into a lockout mid-run.
 
 *(All credentials, hosts, and hashes shown are fabricated.)*
 
