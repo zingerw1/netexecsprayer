@@ -50,4 +50,5 @@ bell_enabled  = False                 # ring the bell on access (set from --bell
 is_tty        = sys.stdout.isatty()
 stop_ticker   = threading.Event()     # stop the live status-bar thread
 abort         = threading.Event()     # Ctrl-C → stop submitting new work
+cap_skipped   = None                  # (passwords left untried, cap) when --max-attempts trimmed the run
 multi         = False                 # more than one target or protocol this run (hit lines name where)

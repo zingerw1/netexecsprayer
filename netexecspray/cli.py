@@ -542,8 +542,37 @@ def main(argv=None):
 
     state.multi = len(targets) > 1 or len(protocols) > 1
 
+    # per-account budget: every login (any protocol, any host) costs one attempt, so a password costs
+    # protocols x hosts. Fit whole passwords into the cap instead of letting the budget run dry mid-round.
+    cap_note = None
+    if args.max_attempts and not args.combo:
+        cost = len(protocols) * len(targets)
+        keep = min(len(secrets), args.max_attempts // cost)
+        where = (f"{len(protocols)} protocol{'' if len(protocols) == 1 else 's'} × "
+                 f"{len(targets)} host{'' if len(targets) == 1 else 's'}")
+        if keep == 0:
+            ui.cprint(f"  {YELLOW}{G_WARN} one password costs {cost} login attempts per account ({where}), "
+                      f"more than the cap of {args.max_attempts}. Narrow the protocols or hosts, "
+                      f"or raise --max-attempts{RESET}")
+            sys.exit(2)
+        if keep < len(secrets):
+            n_all = len(secrets)
+            noun = "passwords" if not any(h for _, h in secrets) else "secrets"
+            state.cap_skipped = (n_all - keep, args.max_attempts)
+            secrets = secrets[:keep]
+            total = len(protocols) * len(targets) * len(users) * len(secrets)
+            with state.counter_lock:
+                state.counter["total"] = total
+            secret_kind = f"{keep} of {n_all} {noun}"
+            cap_note = (f"  {YELLOW}{G_WARN} cap {args.max_attempts} per account: only the first "
+                        f"{keep} of {n_all} {noun} will run"
+                        + (f" ({cost} attempts each: {where})" if cost > 1 else "") + RESET)
+
     log_header(logfile, started, protocols, targets, users, secret_kind, total, cmd)
     _print_banner(args, total, targets, users, secret_kind, tgt_str, protocols, logfile)
+    if cap_note:
+        ui.cprint(cap_note)
+        ui.cprint("")
 
     _run_spray(args, protocols, targets, users, secrets, combos, logfile)
 
@@ -783,6 +812,11 @@ def _finish(args, started, cmd, protocols, targets, users, secret_kind, logfile)
             "users": len(users), "secret_kind": secret_kind}
 
     ui.print_results_table(aborted, done_n, elapsed, rate, dot)
+    if state.cap_skipped:
+        n_skip, cap = state.cap_skipped
+        again = f"rerun with --resume {args.output}" if args.output else "rerun later"
+        ui.cprint(f"  {GRAY}{G_INFO} {n_skip} password{'' if n_skip == 1 else 's'} not tried (cap {cap}); "
+                  f"wait out the lockout window, then {again}{RESET}")
 
     with state.results_lock:
         valid_p, pwned_p, csv_p = _artifact_paths(args, logfile)
